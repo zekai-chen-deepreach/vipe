@@ -15,6 +15,7 @@
 
 
 import logging
+import os
 import pickle
 
 from pathlib import Path
@@ -86,7 +87,7 @@ class DefaultAnnotationPipeline(Pipeline):
                 }
             )
         ]
-        if (depth_align_model := self.post_cfg.depth_align_model) is not None:
+        if os.environ.get("VIPE_LITE", "0") != "1" and (depth_align_model := self.post_cfg.depth_align_model) is not None:
             post_processors.append(AdaptiveDepthProcessor(slam_output, view_idx, depth_align_model))
         return ProcessedVideoStream(video_stream, post_processors)
 

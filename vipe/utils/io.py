@@ -14,6 +14,7 @@
 # limitations under the License.
 
 import logging
+import os
 import tempfile
 import zipfile
 
@@ -349,6 +350,11 @@ def save_artifacts(out_path: ArtifactPath, cached_final_stream: VideoStream) -> 
 
     # Save intrinsics as [fx, fy, cx, cy] in npz file
     save_intrinsics_artifacts(out_path, cached_final_stream)
+
+    # Skip heavy artifacts (RGB video, depth maps, masks) if requested
+    if os.environ.get("VIPE_LITE", "0") == "1":
+        print("[VIPE] VIPE_LITE=1: skipping RGB, depth, and mask saving")
+        return
 
     # Save original RGB as H264-encoded video.
     save_rgb_artifacts(out_path, cached_final_stream)
