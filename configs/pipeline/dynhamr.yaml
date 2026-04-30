@@ -1,0 +1,16 @@
+defaults:
+  - default
+
+# Skip instance segmentation (don't load SAM + GroundingDINO, saves ~450MB)
+init:
+  instance: null
+
+# Skip depth post-processing (don't load UniDepth/VideoDepthAnything/PriorDA, saves ~650MB)
+post:
+  depth_align_model: null
+
+# Skip all output (only pose + intrinsics saved directly from SLAM)
+output:
+  save_viz: false
+  save_artifacts: false
+  save_slam_map: false

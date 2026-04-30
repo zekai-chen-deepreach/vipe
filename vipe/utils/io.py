@@ -14,7 +14,6 @@
 # limitations under the License.
 
 import logging
-import os
 import tempfile
 import zipfile
 
@@ -340,6 +339,39 @@ def read_instance_phrases(instance_phrase_path: Path) -> dict[int, str]:
     return instance_phrases
 
 
+def save_pose_intrinsics_only(out_path: ArtifactPath, slam_output, view_idx: int) -> None:
+    """
+    Save only pose and intrinsics directly from SLAMOutput, without iterating
+    through the full output stream. This avoids loading depth/instance models.
+    """
+    from vipe.slam.system import SLAMOutput
+
+    # Get trajectory for this view
+    if slam_output.rig is not None:
+        trajectory = slam_output.get_view_trajectory(view_idx)
+    else:
+        trajectory = slam_output.trajectory
+
+    # Convert SE3 trajectory to 4x4 matrices
+    pose_matrices = trajectory.matrix().cpu().numpy()  # (N, 4, 4)
+    n_frames = pose_matrices.shape[0]
+    pose_inds = np.arange(n_frames)
+
+    # Save poses
+    out_path.pose_path.parent.mkdir(exist_ok=True, parents=True)
+    np.savez(out_path.pose_path, data=pose_matrices, inds=pose_inds)
+    logger.info(f"Saved {n_frames} poses to {out_path.pose_path}")
+
+    # Save intrinsics (replicate single intrinsics for all frames)
+    intr = slam_output.intrinsics[view_idx]  # (4,) tensor
+    intrinsics_data = intr.cpu().numpy()[None].repeat(n_frames, axis=0)  # (N, 4)
+    intrinsics_inds = np.arange(n_frames)
+
+    out_path.intrinsics_path.parent.mkdir(exist_ok=True, parents=True)
+    np.savez(out_path.intrinsics_path, data=intrinsics_data, inds=intrinsics_inds)
+    logger.info(f"Saved intrinsics to {out_path.intrinsics_path}")
+
+
 def save_artifacts(out_path: ArtifactPath, cached_final_stream: VideoStream) -> None:
     """
     Save each attribute independently.
@@ -350,11 +382,6 @@ def save_artifacts(out_path: ArtifactPath, cached_final_stream: VideoStream) -> 
 
     # Save intrinsics as [fx, fy, cx, cy] in npz file
     save_intrinsics_artifacts(out_path, cached_final_stream)
-
-    # Skip heavy artifacts (RGB video, depth maps, masks) if requested
-    if os.environ.get("VIPE_LITE", "0") == "1":
-        print("[VIPE] VIPE_LITE=1: skipping RGB, depth, and mask saving")
-        return
 
     # Save original RGB as H264-encoded video.
     save_rgb_artifacts(out_path, cached_final_stream)

@@ -15,7 +15,6 @@
 
 
 import logging
-import os
 import pickle
 
 from pathlib import Path
@@ -87,7 +86,7 @@ class DefaultAnnotationPipeline(Pipeline):
                 }
             )
         ]
-        if os.environ.get("VIPE_LITE", "0") != "1" and (depth_align_model := self.post_cfg.depth_align_model) is not None:
+        if (depth_align_model := self.post_cfg.depth_align_model) is not None:
             post_processors.append(AdaptiveDepthProcessor(slam_output, view_idx, depth_align_model))
         return ProcessedVideoStream(video_stream, post_processors)
 
@@ -118,6 +117,17 @@ class DefaultAnnotationPipeline(Pipeline):
 
         if self.return_payload:
             annotate_output.payload = slam_output
+            return annotate_output
+
+        # Check if post-processing or heavy output is needed
+        needs_post = self.post_cfg.depth_align_model is not None
+        needs_output = self.out_cfg.save_artifacts or self.out_cfg.save_viz or self.out_cfg.save_slam_map
+
+        if not needs_post and not needs_output and not self.return_output_streams:
+            # Fast path: save only pose + intrinsics directly from SLAM output
+            logger.info("Skipping post-processing, saving pose + intrinsics only")
+            for view_idx, artifact_path in enumerate(artifact_paths):
+                io.save_pose_intrinsics_only(artifact_path, slam_output, view_idx)
             return annotate_output
 
         output_streams = [
